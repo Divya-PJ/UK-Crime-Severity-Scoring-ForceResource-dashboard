@@ -1,0 +1,13 @@
+{
+  "total_crimes": 94757,
+  "pct_unresolved": 35.03,
+  "latest_month": "2026-08",
+  "latest_month_crimes": 2245,
+  "previous_month_crimes": 2133,
+  "network_avg_escalation_score": 67.01,
+  "network_avg_volatility_index": 10.09,
+  "high_severity_unresolved_backlog": 8196,
+  "projected_high_severity_cases_resolved_at_5pct": 409.8,
+  "projected_high_severity_cases_resolved_at_10pct": 819.6,
+  "projected_high_severity_cases_resolved_at_25pct": 2049.0
+}

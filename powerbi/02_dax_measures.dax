@@ -1,0 +1,206 @@
+// =====================================================================================
+// DAX - every measure for the Crime Trends Command Centre
+// Table name used throughout:  Fact_Crime_Incidents   (single flat table, no star schema)
+//
+// HOW TO USE
+//   1. Create the what-if parameter (section A).
+//   2. Home > New measure -> paste each measure below, one at a time.
+//      Tip: create an empty table called "_Measures" (Enter data) to keep them tidy.
+// =====================================================================================
+
+
+// =====================================================================================
+// A. WHAT-IF PARAMETER: "Additional Patrol Resourcing" (5% - 25%)
+//    Modeling > New parameter > Numeric range
+//       Name = Additional Patrol Resourcing | Min 0.05 | Max 0.25 | Increment 0.01 | Default 0.10 | Add slicer
+//    Power BI then creates:
+//       Table   : 'Additional Patrol Resourcing' = GENERATESERIES ( 0.05, 0.25, 0.01 )
+//       Measure : [Additional Patrol Resourcing Value] = SELECTEDVALUE ( 'Additional Patrol Resourcing'[Additional Patrol Resourcing], 0.1 )
+//    (Format the column and measure as Percentage.)
+// =====================================================================================
+
+
+// =====================================================================================
+// B. BASE MEASURES
+// =====================================================================================
+
+Total Crimes =
+COUNTROWS ( Fact_Crime_Incidents )
+
+Unresolved Cases =
+CALCULATE (
+    COUNTROWS ( Fact_Crime_Incidents ),
+    Fact_Crime_Incidents[unresolved_flag] = 1
+)
+
+% Unresolved =
+DIVIDE ( [Unresolved Cases], [Total Crimes] )
+
+Avg Escalation Score =
+AVERAGE ( Fact_Crime_Incidents[Case_Escalation_Score] )
+
+Avg Volatility Index =
+// the index is constant per force, so the average of a force's rows is that force's index
+AVERAGE ( Fact_Crime_Incidents[Force_Crime_Volatility_Index] )
+
+High-Severity Cases =
+CALCULATE (
+    COUNTROWS ( Fact_Crime_Incidents ),
+    Fact_Crime_Incidents[Crime_Severity_Tier] = "High"
+)
+
+High-Severity Backlog =
+// High-severity cases still unresolved (this measure deliberately ignores the severity slicer)
+CALCULATE (
+    COUNTROWS ( Fact_Crime_Incidents ),
+    Fact_Crime_Incidents[Crime_Severity_Tier] = "High",
+    Fact_Crime_Incidents[unresolved_flag] = 1
+)
+
+
+// =====================================================================================
+// C. MONTH-ON-MONTH TREND  (latest month inside the current filter vs the month before)
+// =====================================================================================
+
+Latest Month =
+MAX ( Fact_Crime_Incidents[month] )
+
+Crimes Latest Month =
+VAR _Latest = [Latest Month]
+RETURN
+    CALCULATE ( COUNTROWS ( Fact_Crime_Incidents ), Fact_Crime_Incidents[month] = _Latest )
+
+Crimes Previous Month =
+VAR _Prev = EDATE ( [Latest Month], -1 )
+RETURN
+    CALCULATE ( COUNTROWS ( Fact_Crime_Incidents ), Fact_Crime_Incidents[month] = _Prev )
+
+Crime MoM Change % =
+DIVIDE ( [Crimes Latest Month] - [Crimes Previous Month], [Crimes Previous Month] )
+
+
+// =====================================================================================
+// D. NETWORK BENCHMARKS (ignore force + region selection, keep every other slicer)
+// =====================================================================================
+
+Network Avg Escalation Score =
+CALCULATE (
+    [Avg Escalation Score],
+    REMOVEFILTERS ( Fact_Crime_Incidents[police_force] ),
+    REMOVEFILTERS ( Fact_Crime_Incidents[police_force_region] )
+)
+
+Network Avg Volatility Index =
+CALCULATE (
+    [Avg Volatility Index],
+    REMOVEFILTERS ( Fact_Crime_Incidents[police_force] ),
+    REMOVEFILTERS ( Fact_Crime_Incidents[police_force_region] )
+)
+
+
+// =====================================================================================
+// E. SMART NARRATIVE - "Text Generation Measure" built with advanced DAX variables
+//    Select ONE force in a slicer for a force-specific sentence; with no selection it
+//    describes the network.
+// =====================================================================================
+
+Force Trend Narrative =
+VAR _Scope =
+    IF (
+        HASONEVALUE ( Fact_Crime_Incidents[police_force] ),
+        SELECTEDVALUE ( Fact_Crime_Incidents[police_force] ),
+        "The network"
+    )
+VAR _Latest   = [Latest Month]
+VAR _Cur      = [Crimes Latest Month]
+VAR _Prev     = [Crimes Previous Month]
+VAR _Mom      = [Crime MoM Change %]
+VAR _Direction =
+    SWITCH (
+        TRUE (),
+        _Mom >=  0.05, "rising",
+        _Mom <= -0.05, "falling",
+        "broadly flat"
+    )
+VAR _Unres    = [% Unresolved]
+// most frequent unresolved crime type = crime type with the most unresolved cases
+VAR _UnresByType =
+    TOPN (
+        1,
+        VALUES ( Fact_Crime_Incidents[crime_type] ),
+        CALCULATE ( COUNTROWS ( Fact_Crime_Incidents ), Fact_Crime_Incidents[unresolved_flag] = 1 ),
+        DESC
+    )
+VAR _TopType  = MAXX ( _UnresByType, Fact_Crime_Incidents[crime_type] )
+VAR _TopCount =
+    MAXX (
+        _UnresByType,
+        CALCULATE ( COUNTROWS ( Fact_Crime_Incidents ), Fact_Crime_Incidents[unresolved_flag] = 1 )
+    )
+RETURN
+    IF (
+        ISBLANK ( _Latest ) || _Prev = 0,
+        _Scope & ": not enough monthly history to describe a trend.",
+        _Scope & ": recorded crime is " & _Direction & " ("
+            & FORMAT ( _Mom, "+0.0%;-0.0%" ) & " month-on-month, "
+            & FORMAT ( _Cur, "#,0" ) & " crimes in " & FORMAT ( _Latest, "mmm yyyy" )
+            & " vs " & FORMAT ( _Prev, "#,0" ) & " the month before). "
+            & FORMAT ( _Unres, "0.0%" ) & " of cases are unresolved, and the most frequent unresolved crime type is '"
+            & COALESCE ( _TopType, "n/a" ) & "' with " & FORMAT ( COALESCE ( _TopCount, 0 ), "#,0" ) & " open cases."
+    )
+
+
+// =====================================================================================
+// F. MULTI-CONDITION ALERT COLOUR
+//    Red ONLY IF  (1) the force's average Case_Escalation_Score is HIGH (above network)  AND
+//                 (2) its Force_Crime_Volatility_Index is above the network average.
+// =====================================================================================
+
+KPI Is Critical =
+VAR _HighEscalation = [Avg Escalation Score] > [Network Avg Escalation Score]
+VAR _Volatile       = [Avg Volatility Index]  > [Network Avg Volatility Index]
+RETURN
+    _HighEscalation && _Volatile
+
+KPI Alert Colour =
+// use in: card > Format > Callout value > Font colour > fx > Format style = Field value
+IF ( [KPI Is Critical], "#E63946", "#2A9D8F" )
+
+KPI Alert Label =
+IF ( [KPI Is Critical], "CRITICAL: high escalation + above-average volatility", "OK" )
+
+
+// =====================================================================================
+// G. PRESCRIPTIVE WHAT-IF: "Additional Patrol Resourcing" simulation
+//    The slider (5% - 25%) is the % reduction in the High-severity case backlog that extra
+//    patrol allocation would deliver.
+//    NOTE: skip the first measure if Power BI already generated it for the parameter.
+// =====================================================================================
+
+Additional Patrol Resourcing Value =
+SELECTEDVALUE ( 'Additional Patrol Resourcing'[Additional Patrol Resourcing], 0.10 )
+
+Projected High-Severity Cases Resolved =
+// backlog x slider %   (recalculates instantly when the slider moves; format as whole number)
+[High-Severity Backlog] * [Additional Patrol Resourcing Value]
+
+Projected High-Severity Backlog Remaining =
+[High-Severity Backlog] - [Projected High-Severity Cases Resolved]
+
+Projected % Unresolved (All Cases) =
+// unresolved share of ALL cases after clearing the projected High-severity cases
+DIVIDE ( [Unresolved Cases] - [Projected High-Severity Cases Resolved], [Total Crimes] )
+
+
+// =====================================================================================
+// H. EXTRA MEASURES FOR A DATA-QUALITY PAGE (optional)
+// =====================================================================================
+
+Geocoding-Flagged Records =
+CALCULATE ( COUNTROWS ( Fact_Crime_Incidents ), Fact_Crime_Incidents[geo_quality_flag] = 1 )
+
+% Geocoding-Flagged =
+DIVIDE ( [Geocoding-Flagged Records], [Total Crimes] )
+
+Avg Days To Outcome =
+AVERAGE ( Fact_Crime_Incidents[days_to_outcome] )
