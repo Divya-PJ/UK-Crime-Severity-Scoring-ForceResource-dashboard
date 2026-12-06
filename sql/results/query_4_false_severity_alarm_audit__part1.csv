@@ -1,0 +1,21 @@
+police_force,high_cases_total,high_cases_resolved,resolved_within_14_days,false_alarm_pct_of_resolved
+Nottinghamshire Police,1162,756,9,1.19
+Cheshire Police,1168,735,8,1.09
+Avon and Somerset Police,1185,747,8,1.07
+Durham Constabulary,1175,773,8,1.03
+Northumbria Police,1147,744,6,0.81
+South Wales Police,1152,758,6,0.79
+West Yorkshire Police,1142,696,5,0.72
+Metropolitan Police,1165,741,5,0.67
+West Midlands Police,1133,742,5,0.67
+Merseyside Police,1131,772,5,0.65
+Police Scotland,1215,787,5,0.64
+Thames Valley Police,1172,721,4,0.55
+Police Service of Northern Ireland,1162,740,4,0.54
+Greater Manchester Police,1140,751,4,0.53
+Kent Police,1184,766,4,0.52
+Essex Police,1113,710,3,0.42
+Hampshire Police,1110,729,3,0.41
+Leicestershire Police,1100,723,2,0.28
+Lancashire Police,1146,727,1,0.14
+South Yorkshire Police,1174,762,0,0.0

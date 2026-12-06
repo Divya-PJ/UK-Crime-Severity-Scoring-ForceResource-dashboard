@@ -1,0 +1,6 @@
+crime_type,police_force_region,cases,unresolved_pct,geo_flagged_pct
+Robbery,South West,103,47.6,13.6
+Robbery,London,102,43.1,11.8
+Theft from the person,East of England,148,41.2,12.2
+Bicycle theft,North West,562,40.6,11.0
+Shoplifting,Northern Ireland,355,40.3,11.5
